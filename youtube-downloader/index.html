@@ -3,55 +3,91 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>YouTube Downloader</title>
+  <title>YouTube Music Library</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 520px; margin: 4rem auto; padding: 0 1rem; }
-    form { display: flex; gap: .5rem; }
-    input { flex: 1; padding: .5rem; }
-    button { padding: .5rem 1rem; }
-    #status { margin-top: 1rem; }
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #111; color: #f4f4f4; }
+    body { max-width: 900px; margin: 3rem auto; padding: 0 1.25rem; }
+    h1 { margin-bottom: .35rem; }
+    .muted { color: #aaa; }
+    form { display: flex; gap: .6rem; margin: 1.5rem 0; }
+    input { flex: 1; min-width: 0; padding: .8rem; border: 1px solid #444; border-radius: 8px; background: #1c1c1c; color: inherit; }
+    button { padding: .75rem 1rem; border: 0; border-radius: 8px; background: #e91e63; color: white; font-weight: 650; cursor: pointer; }
+    button:disabled { opacity: .55; cursor: wait; }
+    #status { min-height: 1.5rem; }
+    .section-head { display: flex; align-items: baseline; justify-content: space-between; margin-top: 2.5rem; }
+    .playlists { display: flex; gap: .5rem; overflow-x: auto; padding-bottom: .5rem; }
+    .playlist { flex: 0 0 auto; width: 190px; padding: .65rem; border: 1px solid #333; border-radius: 10px; background: #1a1a1a; }
+    .playlist img { display: block; width: 100%; height: 104px; margin-bottom: .55rem; object-fit: cover; border-radius: 6px; background: #292929; }
+    .playlist small { display: block; margin-top: .2rem; color: #999; }
+    .songs { display: grid; gap: .7rem; }
+    .song { display: grid; grid-template-columns: 76px 1fr auto; gap: 1rem; align-items: center; padding: .65rem; border-radius: 10px; background: #1a1a1a; }
+    .song img { width: 76px; height: 57px; object-fit: cover; border-radius: 6px; background: #292929; }
+    .song-title { font-weight: 650; }
+    .song-meta { margin-top: .2rem; font-size: .9rem; color: #aaa; }
+    audio { width: 220px; }
+    @media (max-width: 650px) { body { margin-top: 1.5rem; } form { flex-direction: column; } .song { grid-template-columns: 64px 1fr; } .song img { width: 64px; height: 48px; } audio { grid-column: 1 / -1; width: 100%; } }
   </style>
 </head>
 <body>
-  <h1>YouTube Downloader</h1>
+  <h1>YouTube Music Library</h1>
+  <p class="muted">Add a video or playlist URL. Audio and metadata are saved to this app’s local library.</p>
   <form id="form">
-    <input id="url" type="url" placeholder="https://www.youtube.com/watch?v=..." required>
-    <button>Download</button>
+    <input id="url" type="url" placeholder="https://www.youtube.com/watch?v=... or playlist URL" required>
+    <button>Add to library</button>
   </form>
-  <p id="status"></p>
+  <p id="status" role="status" aria-live="polite"></p>
+  <section>
+    <div class="section-head"><h2>Playlists</h2><span id="playlist-count" class="muted"></span></div>
+    <div id="playlists" class="playlists"></div>
+  </section>
+  <section>
+    <div class="section-head"><h2>Songs</h2><span id="song-count" class="muted"></span></div>
+    <div id="songs" class="songs"></div>
+  </section>
   <script>
     const form = document.getElementById("form");
     const status = document.getElementById("status");
+    const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+
+    async function refreshLibrary() {
+      const response = await fetch("/api/library");
+      if (!response.ok) throw new Error("Could not load the library.");
+      const data = await response.json();
+      document.getElementById("song-count").textContent = `${data.songs.length} song${data.songs.length === 1 ? "" : "s"}`;
+      document.getElementById("playlist-count").textContent = `${data.playlists.length} playlist${data.playlists.length === 1 ? "" : "s"}`;
+      document.getElementById("playlists").innerHTML = data.playlists.length ? data.playlists.map((playlist) =>
+        `<div class="playlist">${playlist.artwork ? `<img src="${escapeHtml(playlist.artwork)}" alt="" loading="lazy">` : ""}<strong>${escapeHtml(playlist.title)}</strong><small>${playlist.song_count} songs</small></div>`
+      ).join("") : '<p class="muted">Playlists you add will appear here.</p>';
+      document.getElementById("songs").innerHTML = data.songs.length ? data.songs.map((song) =>
+        `<article class="song"><img src="${escapeHtml(song.thumbnail_url || "")}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><div><div class="song-title">${escapeHtml(song.title)}</div><div class="song-meta">${escapeHtml(song.artist || "Unknown artist")}${song.playlists ? ` · ${escapeHtml(song.playlists)}` : ""}</div></div><audio controls preload="none" src="/api/audio/${song.id}"></audio></article>`
+      ).join("") : '<p class="muted">Your library is empty. Add a video or playlist above.</p>';
+    }
+
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       const button = form.querySelector("button");
       button.disabled = true;
-      status.textContent = "Downloading...";
+      status.textContent = "Reading YouTube metadata and adding audio to your library…";
       try {
         const response = await fetch("/api/download", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ url: document.getElementById("url").value }),
         });
-        if (!response.ok) {
-          const error = await response.json().catch(() => ({}));
-          throw new Error(error.detail || "Download failed.");
-        }
-        const disposition = response.headers.get("Content-Disposition") || "";
-        const match = disposition.match(/filename\*=utf-8''([^;]+)/i) || disposition.match(/filename="?([^";]+)"?/i);
-        const name = match ? decodeURIComponent(match[1]) : "audio";
-        const link = document.createElement("a");
-        link.href = URL.createObjectURL(await response.blob());
-        link.download = name;
-        link.click();
-        URL.revokeObjectURL(link.href);
-        status.textContent = `Saved ${name}`;
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.detail || "Could not add this URL.");
+        const added = result.added.length;
+        status.textContent = `Added ${added} song${added === 1 ? "" : "s"}${result.playlist ? ` from “${result.playlist}”` : ""} to your library.${result.failed.length ? ` ${result.failed.length} could not be downloaded.` : ""}`;
+        document.getElementById("url").value = "";
+        await refreshLibrary();
       } catch (error) {
         status.textContent = error.message;
       } finally {
         button.disabled = false;
       }
     });
+
+    refreshLibrary().catch((error) => { status.textContent = error.message; });
   </script>
 </body>
 </html>
