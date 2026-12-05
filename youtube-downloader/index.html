@@ -14,6 +14,7 @@
     button { padding: .75rem 1rem; border: 0; border-radius: 8px; background: #e91e63; color: white; font-weight: 650; cursor: pointer; }
     button:disabled { opacity: .55; cursor: wait; }
     #status { min-height: 1.5rem; }
+    #search { width: 100%; box-sizing: border-box; margin-bottom: 1rem; }
     .section-head { display: flex; align-items: baseline; justify-content: space-between; margin-top: 2.5rem; }
     .playlists { display: flex; gap: .5rem; overflow-x: auto; padding-bottom: .5rem; }
     .playlist { flex: 0 0 auto; width: 190px; padding: .65rem; border: 1px solid #333; border-radius: 10px; background: #1a1a1a; }
@@ -42,6 +43,7 @@
   </section>
   <section>
     <div class="section-head"><h2>Songs</h2><span id="song-count" class="muted"></span></div>
+    <input id="search" type="search" placeholder="Search" aria-label="Search songs">
     <div id="songs" class="songs"></div>
   </section>
   <script>
@@ -49,19 +51,33 @@
     const status = document.getElementById("status");
     const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 
+    let library = { songs: [], playlists: [] };
+
     async function refreshLibrary() {
       const response = await fetch("/api/library");
       if (!response.ok) throw new Error("Could not load the library.");
-      const data = await response.json();
-      document.getElementById("song-count").textContent = `${data.songs.length} song${data.songs.length === 1 ? "" : "s"}`;
-      document.getElementById("playlist-count").textContent = `${data.playlists.length} playlist${data.playlists.length === 1 ? "" : "s"}`;
-      document.getElementById("playlists").innerHTML = data.playlists.length ? data.playlists.map((playlist) =>
-        `<div class="playlist">${playlist.artwork ? `<img src="${escapeHtml(playlist.artwork)}" alt="" loading="lazy">` : ""}<strong>${escapeHtml(playlist.title)}</strong><small>${playlist.song_count} songs</small></div>`
-      ).join("") : '<p class="muted">Playlists you add will appear here.</p>';
-      document.getElementById("songs").innerHTML = data.songs.length ? data.songs.map((song) =>
-        `<article class="song"><img src="${escapeHtml(song.thumbnail_url || "")}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><div><div class="song-title">${escapeHtml(song.title)}</div><div class="song-meta">${escapeHtml(song.artist || "Unknown artist")}${song.playlists ? ` · ${escapeHtml(song.playlists)}` : ""}</div></div><audio controls preload="none" src="/api/audio/${song.id}"></audio></article>`
-      ).join("") : '<p class="muted">Your library is empty. Add a video or playlist above.</p>';
+      library = await response.json();
+      render();
     }
+
+    function render() {
+      const query = document.getElementById("search").value.trim().toLowerCase();
+      const matches = (...fields) => fields.some((field) => String(field ?? "").toLowerCase().includes(query));
+      const songs = library.songs.filter((song) => matches(song.title, song.artist, song.playlists));
+      const playlists = library.playlists.filter((playlist) => matches(playlist.title));
+      const countLabel = (shown, total, noun) => `${query ? `${shown} of ${total}` : total} ${noun}${total === 1 ? "" : "s"}`;
+
+      document.getElementById("song-count").textContent = countLabel(songs.length, library.songs.length, "song");
+      document.getElementById("playlist-count").textContent = countLabel(playlists.length, library.playlists.length, "playlist");
+      document.getElementById("playlists").innerHTML = playlists.length ? playlists.map((playlist) =>
+        `<div class="playlist">${playlist.artwork ? `<img src="${escapeHtml(playlist.artwork)}" alt="" loading="lazy">` : ""}<strong>${escapeHtml(playlist.title)}</strong><small>${playlist.song_count} songs</small></div>`
+      ).join("") : `<p class="muted">${query ? "No playlists match your search." : "Playlists you add will appear here."}</p>`;
+      document.getElementById("songs").innerHTML = songs.length ? songs.map((song) =>
+        `<article class="song"><img src="${escapeHtml(song.thumbnail_url || "")}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><div><div class="song-title">${escapeHtml(song.title)}</div><div class="song-meta">${escapeHtml(song.artist || "Unknown artist")}${song.playlists ? ` · ${escapeHtml(song.playlists)}` : ""}</div></div><audio controls preload="none" src="/api/audio/${song.id}"></audio></article>`
+      ).join("") : `<p class="muted">${query ? "No songs match your search." : "Your library is empty. Add a video or playlist above."}</p>`;
+    }
+
+    document.getElementById("search").addEventListener("input", render);
 
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
