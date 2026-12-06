@@ -1,4 +1,4 @@
-const CACHE_NAME = "greymatter-v118";
+const CACHE_NAME = "greymatter-v119";
 // Refresh cached frontend assets so updated styling is applied.
 const MUSIC_CACHE_NAME = "greymatter-music-v2";
 const LOCAL_MUSIC_CACHE_NAME = "greymatter-imported-music-v1";
@@ -9,7 +9,6 @@ const APP_FILES = [
     "/css/style.css?v=111",
     "/js/app.js?v=76",
     "/assets/greymatter-logo.png?v=63",
-    "/assets/w95f.woff2",
     "/manifest.webmanifest"
 ];
 
