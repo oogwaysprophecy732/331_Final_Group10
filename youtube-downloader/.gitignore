@@ -1,2 +1,5 @@
 venv/
 __pycache__/
+library/
+library.sqlite3
+artwork/

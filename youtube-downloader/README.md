@@ -1,23 +1,35 @@
-# YouTube Music Library
+# GreyMatter Music Library
 
-A small FastAPI app that downloads audio from YouTube videos and playlists into a local library. It saves song metadata in SQLite, groups songs under their source playlist, records the video thumbnail, and uses the video's uploader/channel as the artist.
+A FastAPI app that downloads audio from YouTube videos and playlists into a local library, with the GreyMatter web player on top. It saves song metadata in SQLite, keeps each playlist in its own folder, and uses the video's uploader/channel as the artist.
 
 ## Run (Windows PowerShell)
 
 ```powershell
 python -m venv venv
 venv\Scripts\python -m pip install -r requirements.txt
-venv\Scripts\python -m uvicorn app:app --port 8000
+venv\Scripts\python -m uvicorn app:app --port 8001
 ```
 
-Open http://127.0.0.1:8000 and add a video or playlist URL. FFmpeg is recommended and should be on PATH for MP3 conversion. Without it, yt-dlp stores a compatible audio stream such as `.m4a`.
+Open http://127.0.0.1:8001. FFmpeg should be on PATH so downloads are saved as MP3; without it, yt-dlp keeps a compatible stream such as `.m4a`.
+
+## What the page can do
+
+- Import a YouTube video or playlist (Import tab). Imports run in the background with progress; songs already in the library are not downloaded again.
+- Play, search and shuffle songs; create, rename and re-cover playlists; add and remove songs.
+- **Update from YouTube** re-reads a playlist's YouTube link and adds new songs.
+- **Download playlist** saves the whole playlist as one `.zip`, numbered in playlist order.
+- **Make playlist available offline** stores songs in the browser through the service worker.
 
 ## Local data
 
-- `library.sqlite3` contains artists, songs, playlists, and ordered playlist membership. It is created automatically on first launch.
-- `library/` contains downloaded audio files. The browser library streams these files from the local app.
-- Songs use the YouTube video ID as a stable unique key, so adding a song again updates its metadata rather than creating another song record.
-- A playlist URL adds its videos to that playlist in the order returned by YouTube. A single video URL adds an ungrouped song.
-- Thumbnail artwork is stored as the source thumbnail URL. Artist names come from the video's uploader/channel metadata. A playlist uses its first available song thumbnail as its cover.
+- `library.sqlite3` holds artists, songs, playlists and playlist order. It is created on first launch.
+- `library/<playlist name>/` holds a copy of every song in that playlist, named `Song title [video id].mp3`. Songs in no playlist live in `library/` as `<video id>.mp3`. Adding, removing or renaming in the app keeps these folders in step.
+- `artwork/` holds playlist cover images you upload.
 
-Back up both `library.sqlite3` and `library/` to preserve the library. The audio downloads remain subject to YouTube's terms and the rights applicable to the content.
+Back up `library.sqlite3`, `library/` and `artwork/` to preserve the library. Downloads remain subject to YouTube's terms and the rights applicable to the content.
+
+## Files
+
+- `app.py` – the server and API
+- `index.html`, `css/`, `js/`, `assets/` – the GreyMatter page
+- `service-worker.js`, `manifest.webmanifest` – offline support and install-as-app
