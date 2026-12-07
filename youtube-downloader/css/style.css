@@ -405,6 +405,8 @@ main {
 #edit-playlist-form .reset-actions { display: flex; gap: 8px; margin-right: auto; }
 #edit-playlist-form .reset-actions button { display: inline-flex; align-items: center; gap: 6px; padding: 8px 10px; background: #4a3035; border: 1px solid #755158; border-radius: 6px; color: #f1c6cc; }
 #edit-playlist-form .reset-actions button:hover { background: #5c3941; }
+#edit-playlist-form .danger-button { margin: 12px 0 4px; padding: 8px 10px; background: #4a3035; border: 1px solid #755158; border-radius: 6px; color: #f1c6cc; }
+#edit-playlist-form .danger-button:hover, #edit-playlist-form .danger-button.is-confirming { background: #8a2f3b; color: #fff; }
 #edit-playlist-form .reset-actions svg { width: 16px; height: 16px; flex: none; fill: currentColor; }
 
 @media (pointer: coarse) {

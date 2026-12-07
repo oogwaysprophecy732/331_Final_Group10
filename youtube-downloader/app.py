@@ -380,6 +380,25 @@ def edit_playlist(playlist_id: int, data: PlaylistEditRequest):
                 place_song_files(db, row["song_id"])
         return serialize_playlist(get_playlist_or_404(db, playlist_id))
 
+# Delete playlist
+@app.delete("/api/playlists/{playlist_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_playlist(playlist_id: int):
+    """Delete a playlist. Its songs stay in the library; only the playlist is removed."""
+    with connect() as db:
+        playlist = get_playlist_or_404(db, playlist_id)
+        song_ids = [row["song_id"] for row in db.execute(
+            "SELECT song_id FROM playlist_songs WHERE playlist_id = ?", (playlist_id,))]
+        db.execute("DELETE FROM playlists WHERE id = ?", (playlist_id,)) 
+        custom_artwork = playlist["custom_artwork"] or ""
+        if custom_artwork.startswith("/artwork/"):
+            (ARTWORK / custom_artwork.removeprefix("/artwork/")).unlink(missing_ok=True)
+        for song_id in song_ids:
+            try:
+                place_song_files(db, song_id)
+            except PermissionError:
+                pass
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
 
 @app.get("/api/playlists/{playlist_id}/songs")
 def get_playlist_songs(playlist_id: int):

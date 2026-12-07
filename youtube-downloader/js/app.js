@@ -588,8 +588,16 @@ async function loadPlaylists() {
   });
 }
 
+const deletePlaylistButton = document.querySelector("#delete-playlist-button");
+
+function resetDeletePlaylistButton() {
+  deletePlaylistButton.classList.remove("is-confirming");
+  deletePlaylistButton.textContent = "Delete playlist";
+}
+
 function openEditPlaylistDialog() {
   if (!activePlaylist) return;
+  resetDeletePlaylistButton();
   editPlaylistName.value = activePlaylist.name;
   editPlaylistArtwork.value = "";
   editPlaylistStatus.textContent = "";
@@ -624,6 +632,43 @@ function readArtworkFile(file) {
 
 editPlaylistButton.onclick = openEditPlaylistDialog;
 document.querySelector("#cancel-edit-playlist-button").onclick = () => editPlaylistDialog.close();
+
+deletePlaylistButton.onclick = async () => {
+  if (!activePlaylist) return;
+  if (!deletePlaylistButton.classList.contains("is-confirming")) {
+    deletePlaylistButton.classList.add("is-confirming");
+    deletePlaylistButton.textContent = "Click again to delete (songs are kept)";
+    return;
+  }
+  const {id, name} = activePlaylist;
+  deletePlaylistButton.disabled = true;
+  editPlaylistStatus.textContent = "Deleting…";
+  try {
+    const response = await fetchWithTimeout(`/api/playlists/${encodeURIComponent(id)}`, {method: "DELETE"});
+    if (!response.ok) {
+      let detail = "Could not delete the playlist.";
+      try { detail = (await response.json()).detail || detail; } catch (_) {}
+      throw new Error(detail);
+    }
+    localStorage.removeItem(`${PLAYLIST_SONGS_CACHE_PREFIX}${id}`);
+    excludedPlaylistIds.delete(id);
+    localStorage.setItem("greymatter-hidden-playlists", JSON.stringify([...excludedPlaylistIds]));
+    if (shuffleMode) stopShuffle();
+    activePlaylist = null;
+    activePlaylistSongs = [];
+    editPlaylistButton.hidden = true;
+    editPlaylistDialog.close();
+    await loadLibraryFilters();
+    show("playlists");
+    createPlaylistStatus.textContent = `Deleted “${name}”. Its songs are still in your library.`;
+  } catch (error) {
+    editPlaylistStatus.textContent = error.message;
+    resetDeletePlaylistButton();
+  } finally {
+    deletePlaylistButton.disabled = false;
+  }
+};
+
 editPlaylistForm.onsubmit = async (event) => {
   event.preventDefault();
   editPlaylistStatus.textContent = "Saving…";
