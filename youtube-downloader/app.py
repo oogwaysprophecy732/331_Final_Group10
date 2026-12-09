@@ -380,24 +380,43 @@ def edit_playlist(playlist_id: int, data: PlaylistEditRequest):
                 place_song_files(db, row["song_id"])
         return serialize_playlist(get_playlist_or_404(db, playlist_id))
 
-# Delete playlist
-@app.delete("/api/playlists/{playlist_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_playlist(playlist_id: int):
-    """Delete a playlist. Its songs stay in the library; only the playlist is removed."""
+# Delete Playlist
+@app.delete("/api/playlists/{playlist_id}")
+def delete_playlist(playlist_id: int, delete_songs: bool = False):
+    """Delete a playlist. Its songs stay in the library unless delete_songs is true,
+    in which case they are removed from the library entirely (and so from any other playlist)."""
+    deleted_ids, kept_ids = [], []
     with connect() as db:
         playlist = get_playlist_or_404(db, playlist_id)
         song_ids = [row["song_id"] for row in db.execute(
             "SELECT song_id FROM playlist_songs WHERE playlist_id = ?", (playlist_id,))]
-        db.execute("DELETE FROM playlists WHERE id = ?", (playlist_id,)) 
+        db.execute("DELETE FROM playlists WHERE id = ?", (playlist_id,))
         custom_artwork = playlist["custom_artwork"] or ""
         if custom_artwork.startswith("/artwork/"):
             (ARTWORK / custom_artwork.removeprefix("/artwork/")).unlink(missing_ok=True)
         for song_id in song_ids:
+            if delete_songs:
+                song = db.execute("SELECT youtube_id FROM songs WHERE id = ?", (song_id,)).fetchone()
+                files = find_song_files(song["youtube_id"]) if song else []
+                try:
+                    for path in files:
+                        path.unlink(missing_ok=True)
+                except PermissionError:
+                    kept_ids.append(song_id)
+                else:
+                    db.execute("DELETE FROM songs WHERE id = ?", (song_id,))
+                    deleted_ids.append(song_id)
+                    for folder in {path.parent for path in files} - {LIBRARY}:
+                        if folder.is_dir() and not any(folder.iterdir()):
+                            folder.rmdir()
+                    continue
+            else:
+                kept_ids.append(song_id)
             try:
                 place_song_files(db, song_id)
             except PermissionError:
                 pass
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    return {"deleted_song_ids": deleted_ids, "kept_song_count": len(kept_ids)}
 
 
 @app.get("/api/playlists/{playlist_id}/songs")

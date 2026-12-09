@@ -9,7 +9,7 @@
 
     <title>GreyMatter</title>
 
-    <link rel="stylesheet" href="/css/style.css?v=111">
+    <link rel="stylesheet" href="/css/style.css?v=115">
 </head>
 
 <body>
@@ -197,7 +197,13 @@
             <input id="edit-playlist-artwork" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
             <small>Choose an image from this device.</small>
             <p id="edit-playlist-status" role="status" aria-live="polite"></p>
-            <button id="delete-playlist-button" class="danger-button" type="button">Delete playlist</button>
+            <div class="delete-row">
+                <button id="delete-playlist-button" class="danger-button" type="button">Delete playlist</button>
+                <label class="delete-songs-option">
+                    <input id="delete-playlist-songs" type="checkbox">
+                    <span><strong>Also delete songs</strong><small>Permanently removes every song in this playlist from your library</small></span>
+                </label>
+            </div>
             <div class="dialog-actions">
                 <div class="reset-actions">
                     <button id="reset-playlist-name-button" type="button"><svg viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges"><path d="M14 2v5H9M13.5 7A5.5 5.5 0 1 0 14 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"/></svg>Reset name</button>
@@ -209,7 +215,7 @@
         </form>
     </dialog>
 
-    <script src="/js/app.js?v=76"></script>
+    <script src="/js/app.js?v=80"></script>
 
 </body>
 </html>

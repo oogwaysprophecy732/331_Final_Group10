@@ -589,15 +589,19 @@ async function loadPlaylists() {
 }
 
 const deletePlaylistButton = document.querySelector("#delete-playlist-button");
+const deletePlaylistSongsCheckbox = document.querySelector("#delete-playlist-songs");
 
 function resetDeletePlaylistButton() {
   deletePlaylistButton.classList.remove("is-confirming");
   deletePlaylistButton.textContent = "Delete playlist";
 }
+// Changing the checkbox cancels a pending confirmation so the warning always matches what will happen.
+deletePlaylistSongsCheckbox.onchange = resetDeletePlaylistButton;
 
 function openEditPlaylistDialog() {
   if (!activePlaylist) return;
   resetDeletePlaylistButton();
+  deletePlaylistSongsCheckbox.checked = false;
   editPlaylistName.value = activePlaylist.name;
   editPlaylistArtwork.value = "";
   editPlaylistStatus.textContent = "";
@@ -632,23 +636,36 @@ function readArtworkFile(file) {
 
 editPlaylistButton.onclick = openEditPlaylistDialog;
 document.querySelector("#cancel-edit-playlist-button").onclick = () => editPlaylistDialog.close();
-
+// First click asks for confirmation; second click deletes. The songs stay in your library.
 deletePlaylistButton.onclick = async () => {
   if (!activePlaylist) return;
   if (!deletePlaylistButton.classList.contains("is-confirming")) {
     deletePlaylistButton.classList.add("is-confirming");
-    deletePlaylistButton.textContent = "Click again to delete (songs are kept)";
+    deletePlaylistButton.textContent = deletePlaylistSongsCheckbox.checked
+      ? "Confirm: delete + songs"
+      : "Confirm delete";
     return;
   }
   const {id, name} = activePlaylist;
+  const deleteSongs = deletePlaylistSongsCheckbox.checked;
   deletePlaylistButton.disabled = true;
   editPlaylistStatus.textContent = "Deleting…";
   try {
-    const response = await fetchWithTimeout(`/api/playlists/${encodeURIComponent(id)}`, {method: "DELETE"});
+    const response = await fetchWithTimeout(`/api/playlists/${encodeURIComponent(id)}?delete_songs=${deleteSongs}`, {method: "DELETE"});
     if (!response.ok) {
       let detail = "Could not delete the playlist.";
       try { detail = (await response.json()).detail || detail; } catch (_) {}
       throw new Error(detail);
+    }
+    const result = await response.json();
+    const deletedIds = new Set((result.deleted_song_ids || []).map(String));
+    if (deletedIds.size) {
+      try {
+        const saved = JSON.parse(localStorage.getItem("greymatter-song-library") || "[]");
+        localStorage.setItem("greymatter-song-library", JSON.stringify(saved.filter((item) => !deletedIds.has(String(item.id)))));
+      } catch (_) {}
+      librarySongs = librarySongs.filter((item) => !deletedIds.has(String(item.id)));
+      songs = songs.filter((item) => !deletedIds.has(String(item.id)));
     }
     localStorage.removeItem(`${PLAYLIST_SONGS_CACHE_PREFIX}${id}`);
     excludedPlaylistIds.delete(id);
@@ -660,7 +677,11 @@ deletePlaylistButton.onclick = async () => {
     editPlaylistDialog.close();
     await loadLibraryFilters();
     show("playlists");
-    createPlaylistStatus.textContent = `Deleted “${name}”. Its songs are still in your library.`;
+    createPlaylistStatus.textContent = !deleteSongs
+      ? `Deleted “${name}”. Its songs are still in your library.`
+      : result.kept_song_count
+        ? `Deleted “${name}” and ${deletedIds.size} song(s). ${result.kept_song_count} could not be removed (in use) and stay in your library.`
+        : `Deleted “${name}” and ${deletedIds.size} song(s).`;
   } catch (error) {
     editPlaylistStatus.textContent = error.message;
     resetDeletePlaylistButton();
@@ -668,7 +689,6 @@ deletePlaylistButton.onclick = async () => {
     deletePlaylistButton.disabled = false;
   }
 };
-
 editPlaylistForm.onsubmit = async (event) => {
   event.preventDefault();
   editPlaylistStatus.textContent = "Saving…";
