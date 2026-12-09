@@ -1,5 +1,6 @@
 import base64
 import binascii
+import json
 import os
 import re
 import shutil
@@ -23,6 +24,8 @@ ARTWORK = HERE / "artwork"
 DATABASE = HERE / "library.sqlite3"
 YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "www.youtu.be"}
 IMAGE_TYPES = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif"}
+
+
 app = FastAPI()
 
 # Front-end files referenced by index.html (/css/style.css, /js/app.js, /assets/...).

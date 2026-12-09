@@ -1055,22 +1055,22 @@ document.querySelector("#add-button").onclick = () => show("add");
 
 const importStatus = document.querySelector("#import-status");
 
-async function watchImport(jobId) {
+async function watchImport(jobId, statusElement = importStatus) {
   const response = await fetch(`/api/import-youtube/${jobId}`);
   const job = await response.json();
-  if (job.state === "queued") importStatus.textContent = "Waiting to start import…";
-  if (job.state === "importing") importStatus.textContent = `Importing ${job.position}/${job.total}: ${job.title}`;
-  if (job.state === "failed") { importStatus.textContent = `Import failed: ${job.error}`; return; }
+  if (job.state === "queued") statusElement.textContent = "Waiting to start import…";
+  if (job.state === "importing") statusElement.textContent = `Importing ${job.position}/${job.total}: ${job.title}`;
+  if (job.state === "failed") { statusElement.textContent = `Import failed: ${job.error}`; return; }
   if (job.state === "complete") {
     const {imported, skipped, unavailable = [], playlist} = job.result;
     const existing = skipped ? ` ${skipped} already in your library.` : "";
     const unavailableText = unavailable.length
       ? ` ${unavailable.length} unavailable: ${unavailable.map((song) => `${song.title} (${song.reason})`).join(", ")}.`
       : "";
-    importStatus.textContent = `Done: ${imported} imported.${existing}${unavailableText}${playlist ? ` Playlist: ${playlist}.` : ""}`;
+    statusElement.textContent = `Done: ${imported} imported.${existing}${unavailableText}${playlist ? ` Playlist: ${playlist}.` : ""}`;
     loadSongs(); loadPlaylists(); return;
   }
-  setTimeout(() => watchImport(jobId), 1000);
+  setTimeout(() => watchImport(jobId, statusElement), 1000);
 }
 document.querySelector("#youtube-import-button").onclick = async () => {
   const input = document.querySelector("#youtube-url"), url = input.value.trim();
