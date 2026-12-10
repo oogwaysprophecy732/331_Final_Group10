@@ -4,6 +4,8 @@ const appHeader = document.querySelector("header");
 const mainContent = document.querySelector("main");
 const library = document.querySelector("#library");
 const songSearch = document.querySelector("#song-search");
+const libraryToolbar = document.querySelector("#library-toolbar");
+const librarySort = document.querySelector("#library-sort");
 const songActionStatus = document.querySelector("#song-action-status");
 const progress = document.querySelector("#progress");
 const nowTitle = document.querySelector("#current-title");
@@ -43,6 +45,11 @@ const editPlaylistForm = document.querySelector("#edit-playlist-form");
 const editPlaylistName = document.querySelector("#edit-playlist-name");
 const editPlaylistArtwork = document.querySelector("#edit-playlist-artwork");
 const editPlaylistStatus = document.querySelector("#edit-playlist-status");
+const confirmDeletePlaylistDialog = document.querySelector("#confirm-delete-playlist-dialog");
+const confirmDeletePlaylistMessage = document.querySelector("#confirm-delete-playlist-message");
+const confirmDeletePlaylistStatus = document.querySelector("#confirm-delete-playlist-status");
+const confirmDeletePlaylistButton = document.querySelector("#confirm-delete-playlist-button");
+document.querySelector("#confirm-delete-playlist-form").onsubmit = (event) => event.preventDefault();
 const sections = {songs: document.querySelector("#songs-section"), playlists: document.querySelector("#playlists-section"), add: document.querySelector("#add-section")};
 function setMobileHeaderHidden(hidden) {
   if (!window.matchMedia("(max-width: 700px)").matches) hidden = false;
@@ -77,6 +84,8 @@ let playlistMemberships = {};
 let availablePlaylists = [];
 let songToAddToPlaylist = null;
 let excludedPlaylistIds = new Set(JSON.parse(localStorage.getItem("greymatter-hidden-playlists") || "[]"));
+let librarySortOrder = localStorage.getItem("greymatter-library-sort") === "oldest" ? "oldest" : "newest";
+librarySort.value = librarySortOrder;
 let shuffleMode = false;
 let shuffleHistory = [];
 let shuffleHistoryIndex = -1;
@@ -466,10 +475,24 @@ function filteredLibrarySongs() {
 }
 
 async function applyLibraryFilters() {
-  songs = songsMatchingSearch(filteredLibrarySongs());
+  songs = songsMatchingSearch(filteredLibrarySongs()).sort((left, right) => {
+    const leftDate = Date.parse(left.date_added || "");
+    const rightDate = Date.parse(right.date_added || "");
+    const leftValid = Number.isFinite(leftDate);
+    const rightValid = Number.isFinite(rightDate);
+    if (leftValid !== rightValid) return librarySortOrder === "newest" ? (leftValid ? -1 : 1) : (leftValid ? 1 : -1);
+    if (!leftValid) return 0;
+    return librarySortOrder === "newest" ? rightDate - leftDate : leftDate - rightDate;
+  });
   await displaySongs(songs);
   if (shuffleMode && !songs.length) stopShuffle();
 }
+
+librarySort.onchange = async () => {
+  librarySortOrder = librarySort.value === "oldest" ? "oldest" : "newest";
+  localStorage.setItem("greymatter-library-sort", librarySortOrder);
+  if (!activePlaylist) await applyLibraryFilters();
+};
 
 function renderPlaylistFilters(playlists) {
   playlistFilterOptions.replaceChildren();
@@ -535,6 +558,7 @@ async function loadSongs() {
   if (shuffleMode) stopShuffle();
   else shuffleButton.textContent = "Shuffle all visible songs";
   tripActions.hidden = true;
+  libraryToolbar.hidden = false;
   libraryMenu.hidden = false;
   playlistControls.hidden = true;
   playlistControlsStatus.hidden = true;
@@ -591,17 +615,8 @@ async function loadPlaylists() {
 const deletePlaylistButton = document.querySelector("#delete-playlist-button");
 const deletePlaylistSongsCheckbox = document.querySelector("#delete-playlist-songs");
 
-function resetDeletePlaylistButton() {
-  deletePlaylistButton.classList.remove("is-confirming");
-  deletePlaylistButton.textContent = "Delete playlist";
-}
-// Changing the checkbox cancels a pending confirmation so the warning always matches what will happen.
-deletePlaylistSongsCheckbox.onchange = resetDeletePlaylistButton;
-
 function openEditPlaylistDialog() {
   if (!activePlaylist) return;
-  resetDeletePlaylistButton();
-  deletePlaylistSongsCheckbox.checked = false;
   editPlaylistName.value = activePlaylist.name;
   editPlaylistArtwork.value = "";
   editPlaylistStatus.textContent = "";
@@ -636,20 +651,25 @@ function readArtworkFile(file) {
 
 editPlaylistButton.onclick = openEditPlaylistDialog;
 document.querySelector("#cancel-edit-playlist-button").onclick = () => editPlaylistDialog.close();
-// First click asks for confirmation; second click deletes. The songs stay in your library.
-deletePlaylistButton.onclick = async () => {
+deletePlaylistButton.onclick = () => {
   if (!activePlaylist) return;
-  if (!deletePlaylistButton.classList.contains("is-confirming")) {
-    deletePlaylistButton.classList.add("is-confirming");
-    deletePlaylistButton.textContent = deletePlaylistSongsCheckbox.checked
-      ? "Confirm: delete + songs"
-      : "Confirm delete";
-    return;
-  }
+  deletePlaylistSongsCheckbox.checked = false;
+  confirmDeletePlaylistButton.textContent = "Delete playlist";
+  confirmDeletePlaylistStatus.textContent = "";
+  confirmDeletePlaylistMessage.textContent = `Delete “${activePlaylist.name}”? Its songs will stay in your library unless you choose to delete them too.`;
+  confirmDeletePlaylistDialog.showModal();
+};
+document.querySelector("#cancel-delete-playlist-button").onclick = () => confirmDeletePlaylistDialog.close();
+deletePlaylistSongsCheckbox.onchange = () => {
+  confirmDeletePlaylistButton.textContent = deletePlaylistSongsCheckbox.checked ? "Delete playlist and songs" : "Delete playlist";
+};
+
+confirmDeletePlaylistButton.onclick = async () => {
+  if (!activePlaylist) return;
   const {id, name} = activePlaylist;
   const deleteSongs = deletePlaylistSongsCheckbox.checked;
-  deletePlaylistButton.disabled = true;
-  editPlaylistStatus.textContent = "Deleting…";
+  confirmDeletePlaylistButton.disabled = true;
+  confirmDeletePlaylistStatus.textContent = "Deleting…";
   try {
     const response = await fetchWithTimeout(`/api/playlists/${encodeURIComponent(id)}?delete_songs=${deleteSongs}`, {method: "DELETE"});
     if (!response.ok) {
@@ -674,6 +694,7 @@ deletePlaylistButton.onclick = async () => {
     activePlaylist = null;
     activePlaylistSongs = [];
     editPlaylistButton.hidden = true;
+    confirmDeletePlaylistDialog.close();
     editPlaylistDialog.close();
     await loadLibraryFilters();
     show("playlists");
@@ -683,10 +704,9 @@ deletePlaylistButton.onclick = async () => {
         ? `Deleted “${name}” and ${deletedIds.size} song(s). ${result.kept_song_count} could not be removed (in use) and stay in your library.`
         : `Deleted “${name}” and ${deletedIds.size} song(s).`;
   } catch (error) {
-    editPlaylistStatus.textContent = error.message;
-    resetDeletePlaylistButton();
+    confirmDeletePlaylistStatus.textContent = error.message;
   } finally {
-    deletePlaylistButton.disabled = false;
+    confirmDeletePlaylistButton.disabled = false;
   }
 };
 editPlaylistForm.onsubmit = async (event) => {
@@ -791,6 +811,7 @@ async function loadPlaylist(id, name) {
     const savedPlaylistSongs = localStorage.getItem(`${PLAYLIST_SONGS_CACHE_PREFIX}${id}`);
     if (!savedPlaylistSongs) {
       activePlaylist = {id, name};
+      libraryToolbar.hidden = true;
       editPlaylistButton.hidden = false;
       activePlaylistSongs = [];
       songSearch.value = "";
@@ -807,6 +828,7 @@ async function loadPlaylist(id, name) {
   activePlaylistSongs = playlistSongs;
   const playlistDetails = availablePlaylists.find((playlist) => String(playlist.id) === String(id));
   activePlaylist = {id, name, original_name: playlistDetails?.original_name || name};
+  libraryToolbar.hidden = true;
   editPlaylistButton.hidden = false;
   songSearch.value = "";
   if (shuffleMode) stopShuffle();
@@ -1108,6 +1130,7 @@ document.querySelector("#files-import-button").onclick = async () => {
         album: "Files backup",
         file: virtualPath,
         artwork: null,
+        date_added: new Date().toISOString(),
       });
       imported += 1;
     }

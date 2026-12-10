@@ -9,7 +9,7 @@
 
     <title>GreyMatter</title>
 
-    <link rel="stylesheet" href="/css/style.css?v=115">
+    <link rel="stylesheet" href="/css/style.css?v=117">
 </head>
 
 <body>
@@ -55,7 +55,15 @@
                 </details>
             </div>
 
-            <input id="song-search" type="search" placeholder="Search songs" aria-label="Search songs" autocomplete="off">
+            <div id="library-toolbar" class="library-toolbar">
+                <input id="song-search" type="search" placeholder="Search songs" aria-label="Search songs" autocomplete="off">
+                <label class="library-sort-control" for="library-sort">Sort
+                    <select id="library-sort" aria-label="Sort songs by date added">
+                        <option value="newest">Newest added</option>
+                        <option value="oldest">Oldest added</option>
+                    </select>
+                </label>
+            </div>
             <p id="song-action-status" role="status" aria-live="polite" hidden></p>
 
             <div id="playlist-controls" class="playlist-controls" hidden>
@@ -197,13 +205,7 @@
             <input id="edit-playlist-artwork" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
             <small>Choose an image from this device.</small>
             <p id="edit-playlist-status" role="status" aria-live="polite"></p>
-            <div class="delete-row">
-                <button id="delete-playlist-button" class="danger-button" type="button">Delete playlist</button>
-                <label class="delete-songs-option">
-                    <input id="delete-playlist-songs" type="checkbox">
-                    <span><strong>Also delete songs</strong><small>Permanently removes every song in this playlist from your library</small></span>
-                </label>
-            </div>
+            <button id="delete-playlist-button" class="danger-button" type="button">Delete playlist</button>
             <div class="dialog-actions">
                 <div class="reset-actions">
                     <button id="reset-playlist-name-button" type="button"><svg viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges"><path d="M14 2v5H9M13.5 7A5.5 5.5 0 1 0 14 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"/></svg>Reset name</button>
@@ -215,7 +217,23 @@
         </form>
     </dialog>
 
-    <script src="/js/app.js?v=80"></script>
+    <dialog id="confirm-delete-playlist-dialog">
+        <form id="confirm-delete-playlist-form">
+            <h2>Delete playlist?</h2>
+            <p id="confirm-delete-playlist-message"></p>
+            <label class="delete-songs-option">
+                <input id="delete-playlist-songs" type="checkbox">
+                <span><strong>Also delete songs</strong><small>Permanently removes these songs from your library and any other playlists.</small></span>
+            </label>
+            <p id="confirm-delete-playlist-status" role="status" aria-live="polite"></p>
+            <div class="dialog-actions">
+                <button id="cancel-delete-playlist-button" type="button">Cancel</button>
+                <button id="confirm-delete-playlist-button" class="danger-button" type="button">Delete playlist</button>
+            </div>
+        </form>
+    </dialog>
+
+    <script src="/js/app.js?v=81"></script>
 
 </body>
 </html>

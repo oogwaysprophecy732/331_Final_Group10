@@ -198,7 +198,7 @@ def place_song_files(db, song_id):
 # --- Serializers -------------------------------------------------------------
 
 SONG_COLUMNS = """
-    SELECT s.id, s.title, a.name AS artist, s.thumbnail_url AS artwork
+    SELECT s.id, s.title, a.name AS artist, s.thumbnail_url AS artwork, s.created_at AS date_added
     FROM songs s LEFT JOIN artists a ON a.id = s.artist_id
 """
 
@@ -213,8 +213,12 @@ PLAYLIST_QUERY = """
 
 
 def serialize_song(row):
+    date_added = row["date_added"]
+    if date_added and "T" not in date_added:
+        date_added = f"{date_added.replace(' ', 'T')}Z"
     return {"id": row["id"], "title": row["title"], "artist": row["artist"] or "Unknown artist",
-            "album": None, "file": f"/music/{row['id']}", "artwork": row["artwork"]}
+            "album": None, "file": f"/music/{row['id']}", "artwork": row["artwork"],
+            "date_added": date_added}
 
 
 def serialize_playlist(row):
